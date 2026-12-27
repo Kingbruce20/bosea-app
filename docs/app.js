@@ -1,0 +1,35 @@
+'use strict';
+const M=Bosea,$=id=>document.getElementById(id),key='bosea-demo-v1';
+let persistent=true,state;
+try{state=JSON.parse(localStorage.getItem(key)||'null')}catch{persistent=false}
+if(!state||!Array.isArray(state.loans)||!Array.isArray(state.payments))state=M.seed();
+function save(){try{localStorage.setItem(key,JSON.stringify(state));persistent=true}catch{persistent=false}}
+function node(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+let toastTimer;
+function notify(text){$('toast').textContent=text+(persistent?'':' (Browser storage unavailable; changes are temporary.)');$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
+function render(){
+ const s=M.summarize(state);$('metric').replaceChildren();
+ for(const [label,value,detail,icon] of [['Principal issued',M.currency(s.principal),'Total original principal','↗'],['Payments received',M.currency(s.paid),'All recorded repayments','✓'],['Outstanding',M.currency(s.outstanding),'Principal + fees − payments','≋'],['Overdue loans',String(s.counts.Overdue),'Past due, balance remaining','!']]){
+ const c=node('article','metric'),h=node('div','metric-label',label);h.append(node('span','metric-icon',icon));c.append(h,node('strong','',value),node('small','',detail));$('metric').append(c)}
+ const due=s.paid+s.outstanding,pct=due?100*s.paid/due:0;$('repaypercent').textContent=pct.toFixed(1)+'%';
+ const bar=node('span');bar.style.width=pct+'%';$('progress').replaceChildren(bar);$('progress').setAttribute('aria-label',pct.toFixed(1)+' percent repaid');
+ $('repaylegend').replaceChildren();for(const [label,value] of [['Received',s.paid],['Outstanding',s.outstanding]]){const x=node('div');x.append(node('span','',label),node('strong','',M.currency(value)));$('repaylegend').append(x)}
+ $('fee').textContent='Fixed fees included in contractual total: '+M.currency(s.fee);
+ const colors=['#3c9476','#c87934','#7aafc3'];let angle=0,stops=[];$('statuslegend').replaceChildren();const n=state.loans.length;
+ Object.entries(s.counts).forEach(([label,count],i)=>{let end=angle+(n?count/n*100:0);stops.push(colors[i]+' '+angle+'% '+end+'%');angle=end;const item=node('div'),sw=node('span','swatch');sw.style.background=colors[i];item.append(sw,node('span','',label),node('strong','',count));$('statuslegend').append(item)});
+ $('donut').style.background=n?'conic-gradient('+stops.join(',')+')':'#e9efec';$('donut').setAttribute('aria-label',Object.entries(s.counts).map(([k,v])=>k+': '+v).join(', '));$('loan-count').textContent=n;
+ renderLoans();renderHistory();
+}
+function cell(tr,content){const td=node('td');if(content instanceof Node)td.append(content);else td.textContent=content;tr.append(td)}
+function empty(tbody,n,message){const tr=node('tr'),td=node('td','muted',message);td.colSpan=n;tr.append(td);tbody.append(tr)}
+function renderLoans(){let q=$('search').value.trim().toLowerCase(),f=$('filter').value;const rows=state.loans.filter(l=>[l.borrower,l.lender,l.purpose,'PL-'+l.id].join(' ').toLowerCase().includes(q)&&(f==='All'||M.status(l,state.payments)===f)).sort((a,b)=>b.id-a.id);$('results').textContent=rows.length+' of '+state.loans.length+' loans';const tbody=$('loans');tbody.replaceChildren();for(const l of rows){const tr=node('tr'),person=node('div');person.append(node('span','person',l.borrower),node('span','subtext','PL-'+String(l.id).padStart(3,'0')));cell(tr,person);cell(tr,l.lender);cell(tr,l.purpose);cell(tr,M.currency(l.principal));cell(tr,M.currency(M.balance(l,state.payments)));cell(tr,l.due);const st=M.status(l,state.payments);cell(tr,node('span','badge '+st.toLowerCase(),st));const b=node('button','paybtn',st==='Paid'?'Settled':'Record payment');b.disabled=st==='Paid';b.addEventListener('click',()=>modal(l));cell(tr,b);tbody.append(tr)}if(!rows.length)empty(tbody,8,'No loans match your search.')}
+function renderHistory(){const t=$('history');t.replaceChildren();const rows=[...state.payments].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);for(const p of rows){const tr=node('tr'),l=state.loans.find(x=>x.id===p.loanId);for(const v of ['PM-'+String(p.id).padStart(3,'0'),'PL-'+String(p.loanId).padStart(3,'0'),l?.borrower||'Unknown',p.date,M.currency(p.amount)])cell(tr,v);t.append(tr)}if(!rows.length)empty(t,5,'No payments recorded yet.')}
+let selected=null;
+function field(name,label,type='text',value='',max=160){const wrap=node('label','',label),inp=node('input');inp.name=name;inp.type=type;inp.value=value;inp.required=true;if(type==='text')inp.maxLength=max;if(name==='amount'||name==='principal'||name==='fee')inp.inputMode='decimal';wrap.append(inp);$('fields').append(wrap);return inp}
+function modal(l=null){selected=l;$('fields').replaceChildren();$('error').textContent='';$('form-title').textContent=l?'Record payment':'Create a loan';$('form-sub').textContent=l?'PL-'+l.id+' · '+l.borrower+' · Remaining '+M.currency(M.balance(l,state.payments)):'Use fictional names and values only.';$('submit').textContent=l?'Record payment':'Create loan';if(l){field('amount','Payment amount ($)');field('date','Payment date','date',M.date()).max=M.date()}else{field('borrower','Borrower','text','',80);field('lender','Lender','text','',80);field('purpose','Purpose');field('principal','Principal ($)');field('fee','Fixed fee ($)','text','0');field('due','Due date','date',M.date(30))}$('modal').showModal();}
+$('form').addEventListener('submit',e=>{e.preventDefault();try{const v=Object.fromEntries(new FormData(e.target));if(selected)M.pay(state,selected.id,v.amount,v.date);else M.create(state,v);save();$('modal').close();render();notify(selected?'Payment recorded.':'Loan created.')}catch(err){$('error').textContent=err.message}});
+$('new').addEventListener('click',()=>modal());for(const id of ['close','cancel'])$(id).addEventListener('click',()=>$('modal').close());
+$('search').addEventListener('input',renderLoans);$('filter').addEventListener('change',renderLoans);
+$('reset').addEventListener('click',()=>{if(confirm('Replace this browser’s demo records with the original fictional sample data?')){state=M.seed();save();$('search').value='';$('filter').value='All';render();notify('Sample data restored.')}});
+$('export').addEventListener('click',()=>{const escape=v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';const rows=[['id','borrower','lender','purpose','principal_usd','fee_usd','paid_usd','balance_usd','due','status'],...state.loans.map(l=>[l.id,l.borrower,l.lender,l.purpose,(l.principal/100).toFixed(2),(l.fee/100).toFixed(2),(M.paid(l,state.payments)/100).toFixed(2),(M.balance(l,state.payments)/100).toFixed(2),l.due,M.status(l,state.payments)])];const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(escape).join(',')).join('\r\n')],{type:'text/csv'}));const a=node('a');a.href=url;a.download='bosea-demo.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Loan register exported.')});
+render();
