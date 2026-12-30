@@ -77,3 +77,23 @@ Development validation: browser model tests and Java domain smoke test passed; L
 ## Publish on GitHub
 
 Create a new repository named `bosea-app`. Commit source files, README, and the browser demo; do not commit databases or real personal data. In GitHub Pages, deploy from the main branch's /docs directory. Add the demo link and source link to the portfolio after testing. The public site demonstrates the workflow in JavaScript, while the repository contains the Java/JavaFX/SQLite desktop implementation.
+
+## Live Demo
+
+[Explore Bosea App](https://kingbruce20.github.io/bosea-app/)
+
+## Application Preview
+
+### Web Dashboard
+
+![Web Dashboard](screenshots/bosea-web.png)
+
+### Loan Register
+
+![Loan Register](screenshots/bosea-register.png)
+
+### JavaFX Desktop Application
+
+![JavaFX Desktop Application](screenshots/bosea-desktop.png)
+
+All displayed loan records are fictional and used for educational purposes.
